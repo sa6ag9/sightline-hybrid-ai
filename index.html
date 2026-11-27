@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="SightLine — a reading assistant for blind and low-vision users. Answers and summaries generated on-device with Gemini Nano when available, with cloud Gemini fallback, via Firebase AI Logic hybrid inference."
+    />
+    <!-- Paste your Prompt API Chrome Origin Trial token here for hosted use
+         (not needed on localhost). See SETUP.md.
+    <meta http-equiv="origin-trial" content="REPLACE_WITH_ORIGIN_TRIAL_TOKEN" />
+    -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>SightLine — Hybrid Reading Assistant</title>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to main content</a>
+    <header class="site-header">
+      <h1>SightLine</h1>
+      <p class="tagline">
+        A reading assistant for blind and low-vision users — answered on your
+        device when possible, in the cloud when not, and always honest about
+        which one answered.
+      </p>
+    </header>
+
+    <main id="main">
+      <section aria-labelledby="status-heading" class="panel" id="status-panel">
+        <h2 id="status-heading">Inference status</h2>
+        <p id="mode-banner" role="status"></p>
+        <p>
+          <strong id="availability-label">Checking on-device availability…</strong><br />
+          <span id="availability-detail"></span>
+        </p>
+      </section>
+
+      <form id="ask-form" class="panel">
+        <div class="field">
+          <label for="passage">Your passage</label>
+          <textarea
+            id="passage"
+            name="passage"
+            rows="10"
+            required
+            placeholder="Paste an article, a letter, a lease, meeting notes — anything you need read back to you in a useful form."
+          ></textarea>
+        </div>
+
+        <fieldset class="field">
+          <legend>What should SightLine do?</legend>
+          <div class="actions" id="action-group" role="radiogroup" aria-label="Choose an action"></div>
+        </fieldset>
+
+        <div class="field" id="question-field" hidden>
+          <label for="question">Your question about the passage</label>
+          <input
+            id="question"
+            name="question"
+            type="text"
+            autocomplete="off"
+            placeholder="e.g. When is the payment due?"
+          />
+        </div>
+
+        <div class="row">
+          <button type="submit" id="submit-btn" class="primary">Ask SightLine</button>
+          <button type="button" id="sample-btn">Load a sample passage</button>
+          <label class="toggle">
+            <input type="checkbox" id="large-text" /> Large text
+          </label>
+        </div>
+        <p id="form-error" class="error" role="alert" hidden></p>
+      </form>
+
+      <section aria-labelledby="answer-heading" class="panel" id="answer-panel" hidden>
+        <h2 id="answer-heading">Answer</h2>
+        <p>
+          <span id="answer-badge" class="badge"></span>
+          <span id="answer-meta" class="meta"></span>
+        </p>
+        <p id="answer-reason" class="reason"></p>
+        <div id="answer-text" class="answer" aria-live="polite"></div>
+        <div class="row">
+          <button type="button" id="speak-btn">Read the answer aloud</button>
+          <button type="button" id="stop-speak-btn" disabled>Stop reading</button>
+        </div>
+      </section>
+
+      <section aria-labelledby="how-heading" class="panel">
+        <h2 id="how-heading">How hybrid routing works here</h2>
+        <p>
+          SightLine uses <strong>Firebase AI Logic</strong> in
+          <code>PREFER_ON_DEVICE</code> mode. Every request first tries
+          <strong>Gemini Nano</strong>, the model built into desktop Chrome,
+          which answers locally — private, free, and able to work offline.
+          If the on-device model is unavailable, Firebase AI Logic falls back
+          automatically to <strong>cloud Gemini</strong>. After each answer,
+          SightLine reads the response's <code>inferenceSource</code> and
+          tells you plainly which path answered and why. Firebase
+          <strong>App Check</strong> protects the backend, as Firebase AI
+          Logic requires.
+        </p>
+      </section>
+    </main>
+
+    <footer>
+      <p>
+        SightLine · Built with Firebase AI Logic hybrid inference ·
+        #BuildHybridAI 2026 · Apache-2.0
+      </p>
+    </footer>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
