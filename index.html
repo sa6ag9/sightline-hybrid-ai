@@ -43,8 +43,10 @@
             name="passage"
             rows="10"
             required
+            aria-describedby="passage-note"
             placeholder="Paste an article, a letter, a lease, meeting notes — anything you need read back to you in a useful form."
           ></textarea>
+          <p id="passage-note" class="note" role="status" hidden></p>
         </div>
 
         <fieldset class="field">
@@ -70,17 +72,32 @@
             <input type="checkbox" id="large-text" /> Large text
           </label>
         </div>
+        <div class="row">
+          <label class="toggle">
+            <input type="checkbox" id="private-mode" />
+            Private mode — never send my text to the cloud
+          </label>
+        </div>
+        <p class="note">
+          In private mode SightLine answers only on this device: with Gemini
+          Nano when it is available, otherwise with its built-in reader,
+          which picks the passage's own most important sentences and uses no
+          AI model at all.
+        </p>
         <p id="form-error" class="error" role="alert" hidden></p>
       </form>
 
       <section aria-labelledby="answer-heading" class="panel" id="answer-panel" hidden>
         <h2 id="answer-heading">Answer</h2>
-        <p>
-          <span id="answer-badge" class="badge"></span>
-          <span id="answer-meta" class="meta"></span>
-        </p>
-        <p id="answer-reason" class="reason"></p>
-        <div id="answer-text" class="answer" aria-live="polite"></div>
+        <div id="answer-live" aria-live="polite">
+          <p>
+            <span id="answer-badge" class="badge"></span>
+            <span id="answer-meta" class="meta"></span>
+          </p>
+          <p id="answer-reason" class="reason"></p>
+          <div id="answer-text" class="answer"></div>
+          <p id="answer-receipt" class="receipt"></p>
+        </div>
         <div class="row">
           <button type="button" id="speak-btn">Read the answer aloud</button>
           <button type="button" id="stop-speak-btn" disabled>Stop reading</button>
@@ -90,16 +107,24 @@
       <section aria-labelledby="how-heading" class="panel">
         <h2 id="how-heading">How hybrid routing works here</h2>
         <p>
-          SightLine uses <strong>Firebase AI Logic</strong> in
-          <code>PREFER_ON_DEVICE</code> mode. Every request first tries
+          SightLine routes every request through up to three paths, and
+          always tells you which one answered. First,
           <strong>Gemini Nano</strong>, the model built into desktop Chrome,
-          which answers locally — private, free, and able to work offline.
-          If the on-device model is unavailable, Firebase AI Logic falls back
-          automatically to <strong>cloud Gemini</strong>. After each answer,
-          SightLine reads the response's <code>inferenceSource</code> and
-          tells you plainly which path answered and why. Firebase
-          <strong>App Check</strong> protects the backend, as Firebase AI
-          Logic requires.
+          answers on your device — private, and able to work offline. If it
+          cannot, <strong>cloud Gemini</strong> answers through
+          <strong>Firebase AI Logic</strong> (with Firebase
+          <strong>App Check</strong> protecting the backend, as Firebase AI
+          Logic requires). And if the cloud cannot be reached either, a
+          <strong>built-in reader</strong> answers on the device from the
+          passage itself — it uses no AI model, it picks the passage's own
+          most important sentences, word for word. Turn on
+          <strong>private mode</strong> and the cloud is never called at all.
+        </p>
+        <p>
+          After every answer, SightLine issues a <strong>receipt</strong>:
+          which path answered, with what, in how long — plus a grounding
+          check that verifies the dates, numbers, and names in the answer
+          actually appear in your passage, and names any that do not.
         </p>
       </section>
     </main>
