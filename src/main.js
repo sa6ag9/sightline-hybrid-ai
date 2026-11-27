@@ -1,16 +1,36 @@
 /**
  * main.js — SightLine UI wiring.
  *
- * Provider selection is automatic:
- *  - Real Firebase values in src/firebase-config.js  → Firebase AI Logic
- *    hybrid provider (src/hybrid-provider.js).
- *  - Placeholder values                              → Demo mode with the
- *    mock provider (src/mock-provider.js), clearly labelled in the UI.
+ * Every request runs the three-tier cascade in src/router.js:
+ *   1. Gemini Nano (Chrome Prompt API, direct) — when the probe says ready
+ *   2. Cloud Gemini via Firebase AI Logic      — unless private mode is on
+ *   3. The built-in reader (src/local-reader.js) — always available,
+ *      on-device, no AI model; the honest final fallback.
+ *
+ * Provider selection for the AI tiers is automatic:
+ *  - Real Firebase values in src/firebase-config.js → live providers
+ *    (src/nano-provider.js + src/hybrid-provider.js).
+ *  - Placeholder values → Demo mode: src/mock-provider.js simulates both
+ *    AI tiers with the same routing logic. The built-in reader is never
+ *    simulated — it works for real in both modes.
+ *
+ * After each answer, src/receipt.js issues a receipt with a grounding
+ * audit of the answer against the passage.
  */
 import "./styles.css";
-import { ACTIONS, describeAvailability, OnDeviceAvailability } from "./router.js";
+import {
+  ACTIONS,
+  MAX_PASSAGE_CHARS,
+  clampPassage,
+  describeAvailability,
+  OnDeviceAvailability,
+  runCascade,
+} from "./router.js";
+import { renderAnswerHtml, answerPlainText } from "./markdown.js";
+import { answerLocally } from "./local-reader.js";
+import { buildReceipt } from "./receipt.js";
 import { probeOnDevice } from "./probe.js";
-import { isFirebaseConfigured } from "./firebase-config.js";
+import { CLOUD_FALLBACK_MODEL, isFirebaseConfigured } from "./firebase-config.js";
 
 // App Check debug tokens on localhost (accepted in hackathon submissions).
 // The Firebase SDK prints a debug token to the console; register it in the
@@ -27,17 +47,20 @@ const els = {
   availDetail: document.querySelector("#availability-detail"),
   form: document.querySelector("#ask-form"),
   passage: document.querySelector("#passage"),
+  passageNote: document.querySelector("#passage-note"),
   questionField: document.querySelector("#question-field"),
   question: document.querySelector("#question"),
   actionGroup: document.querySelector("#action-group"),
   submit: document.querySelector("#submit-btn"),
   sample: document.querySelector("#sample-btn"),
+  privateMode: document.querySelector("#private-mode"),
   error: document.querySelector("#form-error"),
   panel: document.querySelector("#answer-panel"),
   badge: document.querySelector("#answer-badge"),
   meta: document.querySelector("#answer-meta"),
   reason: document.querySelector("#answer-reason"),
   answer: document.querySelector("#answer-text"),
+  receipt: document.querySelector("#answer-receipt"),
   speak: document.querySelector("#speak-btn"),
   stopSpeak: document.querySelector("#stop-speak-btn"),
   largeText: document.querySelector("#large-text"),
@@ -47,15 +70,34 @@ const SAMPLE_PASSAGE = `The City Library will close its Main Street branch for r
 
 let availability = OnDeviceAvailability.UNKNOWN;
 let selectedAction = "summarize";
-let providerPromise = null;
+let enginesPromise = null;
+// Marker-free copy of the latest answer + its receipt, kept for
+// read-aloud so the speech synthesizer never speaks raw markdown
+// ("asterisk asterisk …").
+let lastSpokenText = "";
 
-function loadProvider() {
-  if (!providerPromise) {
-    providerPromise = DEMO
-      ? import("./mock-provider.js")
-      : import("./hybrid-provider.js");
+const localEngine = async ({ actionId, passage, question }) => ({
+  text: answerLocally(actionId, passage, question),
+});
+
+function loadEngines() {
+  if (!enginesPromise) {
+    enginesPromise = (async () => {
+      if (DEMO) {
+        const mock = await import("./mock-provider.js");
+        return { nano: mock.answer, cloud: mock.answer, local: localEngine };
+      }
+      const [nano, hybrid] = await Promise.all([
+        import("./nano-provider.js"),
+        import("./hybrid-provider.js"),
+      ]);
+      return { nano: nano.answerNano, cloud: hybrid.answerCloud, local: localEngine };
+    })();
+    // A failed provider load must not become an unhandled rejection if it
+    // happens before the first submit; onSubmit re-awaits and handles it.
+    enginesPromise.catch(() => {});
   }
-  return providerPromise;
+  return enginesPromise;
 }
 
 function renderActions() {
@@ -80,7 +122,11 @@ function renderActions() {
 }
 
 async function refreshAvailability() {
-  availability = await probeOnDevice();
+  try {
+    availability = await probeOnDevice();
+  } catch {
+    availability = OnDeviceAvailability.UNKNOWN;
+  }
   const info = describeAvailability(availability);
   els.availLabel.textContent = info.label;
   els.availDetail.textContent = info.detail;
@@ -91,18 +137,31 @@ function showError(message) {
   els.error.hidden = !message;
 }
 
+function showPassageNote(message) {
+  els.passageNote.textContent = message;
+  els.passageNote.hidden = !message;
+}
+
 async function onSubmit(event) {
   event.preventDefault();
   showError("");
-  const passage = els.passage.value.trim();
-  const question = els.question.value.trim();
-  if (!passage) {
+  showPassageNote("");
+
+  const rawPassage = els.passage.value;
+  if (!rawPassage.trim()) {
     showError("Paste a passage first — SightLine needs something to read.");
     els.passage.focus();
     return;
   }
+  const { text: passage, truncated } = clampPassage(rawPassage.trim());
+  if (truncated) {
+    showPassageNote(
+      `That passage is longer than ${MAX_PASSAGE_CHARS.toLocaleString()} characters, so SightLine read only the first ${MAX_PASSAGE_CHARS.toLocaleString()}. Paste the rest as a second passage to cover it all.`
+    );
+  }
+  const question = els.question.value.trim();
   if (ACTIONS[selectedAction].needsQuestion && !question) {
-    showError("Type your question about the passage.");
+    showError("Type your question about the passage, then ask again.");
     els.question.focus();
     return;
   }
@@ -110,26 +169,39 @@ async function onSubmit(event) {
   els.submit.disabled = true;
   els.submit.textContent = "Reading…";
   try {
-    const provider = await loadProvider();
-    const { text, verdict, latencyMs } = await provider.answer({
-      actionId: selectedAction,
+    const engines = await loadEngines();
+    const { text, verdict, latencyMs } = await runCascade(
+      { actionId: selectedAction, passage, question },
+      {
+        availability,
+        privateMode: els.privateMode.checked,
+        cloudModel: CLOUD_FALLBACK_MODEL,
+        demoMode: DEMO,
+        engines,
+      }
+    );
+    const receipt = buildReceipt({
+      answerText: text,
       passage,
-      question,
-      availability,
+      pathPhrase: verdict.pathPhrase,
+      engineLabel: verdict.engineLabel,
+      latencyMs,
     });
     els.badge.textContent = verdict.badge;
     els.badge.dataset.path = verdict.path;
     els.reason.textContent = verdict.reason;
     els.meta.textContent = ` · answered in ${latencyMs} ms`;
-    els.answer.textContent = text;
+    els.answer.innerHTML = renderAnswerHtml(text);
+    els.receipt.textContent = receipt.summary;
+    lastSpokenText = `${answerPlainText(text)} ${receipt.summary}`;
     els.panel.hidden = false;
     els.panel.scrollIntoView({ block: "nearest" });
     els.speak.focus();
   } catch (err) {
     console.error(err);
     showError(
-      `Something went wrong: ${err?.message ?? err}` +
-        (DEMO ? "" : " Check the browser console and SETUP.md.")
+      "SightLine could not answer just now. Check your connection and try again — if you turn on private mode, the built-in reader can still answer from the passage on this device." +
+        (DEMO ? "" : ` (Details: ${err?.message ?? err})`)
     );
   } finally {
     els.submit.disabled = false;
@@ -138,7 +210,7 @@ async function onSubmit(event) {
 }
 
 function speakAnswer() {
-  const text = els.answer.textContent.trim();
+  const text = lastSpokenText || els.answer.textContent.trim();
   if (!text || !("speechSynthesis" in window)) return;
   speechSynthesis.cancel();
   const utterance = new SpeechSynthesisUtterance(text);
@@ -151,11 +223,11 @@ function speakAnswer() {
 
 function init() {
   els.banner.textContent = DEMO
-    ? "Demo mode: Firebase is not configured yet, so answers are simulated locally with the same routing logic. See SETUP.md to go live in about five minutes."
+    ? "Demo mode: Firebase is not configured yet, so the AI answers are simulated locally with the same routing logic. The built-in reader works for real in demo mode. See SETUP.md to go live in about five minutes."
     : "Live mode: Firebase AI Logic hybrid inference is configured.";
   els.banner.dataset.mode = DEMO ? "demo" : "live";
   renderActions();
-  refreshAvailability();
+  refreshAvailability().catch(() => {});
   els.form.addEventListener("submit", onSubmit);
   els.sample.addEventListener("click", () => {
     els.passage.value = SAMPLE_PASSAGE;
@@ -163,7 +235,7 @@ function init() {
   });
   els.speak.addEventListener("click", speakAnswer);
   els.stopSpeak.addEventListener("click", () => {
-    speechSynthesis.cancel();
+    if ("speechSynthesis" in window) speechSynthesis.cancel();
     els.stopSpeak.disabled = true;
   });
   els.largeText.addEventListener("change", () => {
