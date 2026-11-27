@@ -1,19 +1,19 @@
 /**
- * mock-provider.js — DEMO MODE provider.
+ * mock-provider.js — DEMO MODE simulated AI engine.
  *
  * Used only when src/firebase-config.js still holds placeholder values.
- * It exercises the exact same routing/reporting logic as the real Firebase
- * provider (buildPrompt + explainInference from router.js) with a small,
- * honest extractive summarizer, and simulates the path Firebase AI Logic
- * would take: on-device when the probe says Gemini Nano is available,
- * cloud otherwise. Every response is labelled as a simulation in the UI.
+ * It stands in for BOTH AI tiers of the cascade (Gemini Nano and cloud
+ * Gemini) with a small simulated answerer, reporting the inferenceSource
+ * the real stack would report for the probed availability: "on_device"
+ * when the probe says Gemini Nano is available, "in_cloud" otherwise.
+ * The cascade builds the verdict, and demo mode is disclosed in it.
  *
  * It exists so the app — and judges — can run the complete flow with zero
- * setup, and so the routing logic is testable without a live Firebase
- * project. It is never used once real Firebase values are configured.
+ * setup. It is never used once real Firebase values are configured. The
+ * built-in reader (src/local-reader.js) is NOT simulated: in demo mode it
+ * works for real, exactly as in live mode.
  */
-import { buildPrompt, explainInference, OnDeviceAvailability } from "./router.js";
-import { CLOUD_FALLBACK_MODEL } from "./firebase-config.js";
+import { buildPrompt, OnDeviceAvailability } from "./router.js";
 
 function firstSentences(text, count) {
   const sentences = text
@@ -30,7 +30,7 @@ function mockAnswer(actionId, passage, question) {
       return firstSentences(clean, 2).join(" ") || clean;
     case "keyPoints":
       return firstSentences(clean, 4)
-        .map((s, i) => `${i + 1}. ${s}`)
+        .map((s) => `* ${s}`)
         .join("\n");
     case "simplify":
       return (
@@ -53,26 +53,19 @@ function mockAnswer(actionId, passage, question) {
   }
 }
 
+/**
+ * Simulated AI answer.
+ * @returns {Promise<{text: string, inferenceSource: "on_device"|"in_cloud"}>}
+ */
 export async function answer({ actionId, passage, question, availability }) {
-  // Validate/compose exactly like the real provider does.
+  // Validate/compose exactly like the real providers do.
   buildPrompt(actionId, passage, question);
-  const started = performance.now();
   // Small delay so the UI state changes are visible, like a real call.
   await new Promise((r) => setTimeout(r, 350));
-  const latencyMs = Math.round(performance.now() - started);
 
   // Match what the real SDK reports (firebase 13.x: "on_device"/"in_cloud").
   const inferenceSource =
     availability === OnDeviceAvailability.AVAILABLE ? "on_device" : "in_cloud";
 
-  return {
-    text: mockAnswer(actionId, passage, question),
-    verdict: explainInference({
-      inferenceSource,
-      availability,
-      cloudModel: CLOUD_FALLBACK_MODEL,
-      demoMode: true,
-    }),
-    latencyMs,
-  };
+  return { text: mockAnswer(actionId, passage, question), inferenceSource };
 }
