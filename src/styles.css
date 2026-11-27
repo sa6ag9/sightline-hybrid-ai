@@ -169,7 +169,8 @@ button:disabled {
   border: 2px solid var(--cloud);
   color: var(--cloud);
 }
-.badge[data-path="on-device"] {
+.badge[data-path="nano"],
+.badge[data-path="local"] {
   border-color: var(--on-device);
   color: var(--on-device);
 }
@@ -180,12 +181,32 @@ button:disabled {
   color: var(--muted);
 }
 .answer {
-  white-space: pre-wrap;
   font-size: 1.1rem;
+}
+.answer p {
+  margin: 0.4em 0;
+}
+.answer ul {
+  margin: 0.4em 0;
+  padding-left: 1.4em;
+}
+.answer li {
+  margin: 0.25em 0;
 }
 .error {
   color: #b00020;
   font-weight: 600;
+}
+.note {
+  color: var(--muted);
+  font-size: 0.95rem;
+  margin: 0.35rem 0 0;
+}
+.receipt {
+  border-top: 1px solid var(--border);
+  padding-top: 0.6rem;
+  color: var(--muted);
+  font-size: 0.98rem;
 }
 footer {
   color: var(--muted);
