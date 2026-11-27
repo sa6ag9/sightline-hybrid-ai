@@ -46,11 +46,15 @@ await page.waitForSelector("#answer-panel:not([hidden])", { timeout: 10000 });
 const badge = await page.textContent("#answer-badge");
 const reason = await page.textContent("#answer-reason");
 const answer = await page.textContent("#answer-text");
+const receipt = await page.textContent("#answer-receipt");
 console.log("badge:", badge);
 console.log("reason:", reason);
-if (!/Answered in the cloud|Answered on-device/.test(badge)) failures.push(`badge: ${badge}`);
+console.log("receipt:", receipt);
+if (!/Answered in the cloud|Answered on this device/.test(badge)) failures.push(`badge: ${badge}`);
 if (!/Demo mode/.test(reason)) failures.push(`reason lacks demo disclosure: ${reason}`);
 if (!/December/.test(answer)) failures.push(`answer unexpected: ${answer}`);
+if (!/^Receipt:/.test(receipt)) failures.push(`receipt missing: ${receipt}`);
+if (!/appear in your passage/.test(receipt)) failures.push(`receipt audit unexpected: ${receipt}`);
 
 // Ask a question flow.
 await page.check('input[name="action"][value="ask"]');
@@ -80,8 +84,33 @@ await page2.click("#submit-btn");
 await page2.waitForSelector("#answer-panel:not([hidden])", { timeout: 10000 });
 const badge2 = await page2.textContent("#answer-badge");
 console.log("simulated badge:", badge2);
-if (!/on-device/i.test(badge2)) failures.push(`simulated badge: ${badge2}`);
+if (!/Gemini Nano/.test(badge2)) failures.push(`simulated badge: ${badge2}`);
 await page2.close();
+
+// Scenario 3: private mode in a browser without Gemini Nano — the cloud
+// must not be used; the built-in reader answers from the passage itself.
+const page3 = await browser.newPage();
+page3.on("console", (msg) => {
+  if (msg.type() === "error") consoleErrors.push(`p3: ${msg.text()}`);
+});
+page3.on("pageerror", (err) => consoleErrors.push(`p3 pageerror: ${err.message}`));
+await page3.goto(BASE, { waitUntil: "networkidle" });
+await page3.click("#sample-btn");
+await page3.check("#private-mode");
+await page3.click("#submit-btn");
+await page3.waitForSelector("#answer-panel:not([hidden])", { timeout: 10000 });
+const badge3 = await page3.textContent("#answer-badge");
+const reason3 = await page3.textContent("#answer-reason");
+const answer3 = await page3.textContent("#answer-text");
+const receipt3 = await page3.textContent("#answer-receipt");
+console.log("private badge:", badge3);
+console.log("private reason:", reason3);
+console.log("private receipt:", receipt3);
+if (!/built-in reader \(no AI model\)/.test(badge3)) failures.push(`private badge: ${badge3}`);
+if (!/Private mode is on/.test(reason3)) failures.push(`private reason: ${reason3}`);
+if (!/Main Street/.test(answer3)) failures.push(`private answer unexpected: ${answer3}`);
+if (!/built-in reader/.test(receipt3)) failures.push(`private receipt: ${receipt3}`);
+await page3.close();
 
 if (consoleErrors.length) failures.push(`console errors: ${consoleErrors.join(" | ")}`);
 
