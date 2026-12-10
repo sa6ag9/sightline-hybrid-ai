@@ -1,6 +1,6 @@
 {
   "dependencies": {
-    "firebase": "^13.4.0"
+    "firebase": "^13.5.0"
   },
   "description": "SightLine \u2014 a hybrid-inference reading assistant for blind and low-vision users, built with Firebase AI Logic (on-device Gemini Nano first, cloud Gemini fallback) and Firebase App Check.",
   "devDependencies": {
