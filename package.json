@@ -1,1 +1,23 @@
-{"dependencies":{"firebase":"^13.4.0"},"description":"SightLine — a hybrid-inference reading assistant for blind and low-vision users, built with Firebase AI Logic (on-device Gemini Nano first, cloud Gemini fallback) and Firebase App Check.","devDependencies":{"playwright-core":"^1.65.1","vite":"^8.4.0"},"license":"Apache-2.0","name":"sightline-hybrid-ai","scripts":{"build":"vite build","dev":"vite","preview":"vite preview","smoke":"node scripts/smoke.mjs","test":"node --test tests/*.test.mjs"},"type":"module","version":"1.0.0"}
+{
+  "dependencies": {
+    "firebase": "^13.4.0"
+  },
+  "description": "SightLine \u2014 a hybrid-inference reading assistant for blind and low-vision users, built with Firebase AI Logic (on-device Gemini Nano first, cloud Gemini fallback) and Firebase App Check.",
+  "devDependencies": {
+    "playwright-core": "^1.65.1",
+    "vite": "^8.4.0"
+  },
+  "license": "Apache-2.0",
+  "name": "sightline-hybrid-ai",
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite",
+    "preview": "vite preview",
+    "smoke": "node scripts/smoke.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "verify": "node scripts/verify-live-fallback.mjs",
+    "bundle": "node scripts/make-bundle.mjs"
+  },
+  "type": "module",
+  "version": "1.0.0"
+}

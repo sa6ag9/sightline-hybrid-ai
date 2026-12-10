@@ -8,7 +8,8 @@
  *      on-device, no AI model; the honest final fallback.
  *
  * Provider selection for the AI tiers is automatic:
- *  - Real Firebase values in src/firebase-config.js → live providers
+ *  - Live config resolved by src/firebase-config.js (environment or the
+ *    owner-supplied config.local.json) → live providers
  *    (src/nano-provider.js + src/hybrid-provider.js).
  *  - Placeholder values → Demo mode: src/mock-provider.js simulates both
  *    AI tiers with the same routing logic. The built-in reader is never
@@ -30,7 +31,7 @@ import { renderAnswerHtml, answerPlainText } from "./markdown.js";
 import { answerLocally } from "./local-reader.js";
 import { buildReceipt } from "./receipt.js";
 import { probeOnDevice } from "./probe.js";
-import { CLOUD_FALLBACK_MODEL, isFirebaseConfigured } from "./firebase-config.js";
+import { CLOUD_FALLBACK_MODEL, isFirebaseConfigured, loadFirebaseConfig } from "./firebase-config.js";
 
 // App Check debug tokens on localhost (accepted in hackathon submissions).
 // The Firebase SDK prints a debug token to the console; register it in the
@@ -39,7 +40,9 @@ if (location.hostname === "localhost" || location.hostname === "127.0.0.1") {
   self.FIREBASE_APPCHECK_DEBUG_TOKEN = true;
 }
 
-const DEMO = !isFirebaseConfigured();
+// Starts true; init() resolves the live config (environment /
+// config.local.json) before any submit can happen, then sets this.
+let DEMO = true;
 
 const els = {
   banner: document.querySelector("#mode-banner"),
@@ -221,9 +224,13 @@ function speakAnswer() {
   speechSynthesis.speak(utterance);
 }
 
-function init() {
+async function init() {
+  // Load the live config first: environment variables and/or the
+  // owner-supplied config.local.json. No complete config → demo mode.
+  await loadFirebaseConfig().catch(() => {});
+  DEMO = !isFirebaseConfigured();
   els.banner.textContent = DEMO
-    ? "Demo mode: Firebase is not configured yet, so the AI answers are simulated locally with the same routing logic. The built-in reader works for real in demo mode. See SETUP.md to go live in about five minutes."
+    ? "Demo mode: no live Firebase config was supplied (environment or config.local.json), so the AI answers are simulated locally with the same routing logic. The built-in reader works for real in demo mode. See SETUP.md to go live."
     : "Live mode: Firebase AI Logic hybrid inference is configured.";
   els.banner.dataset.mode = DEMO ? "demo" : "live";
   renderActions();

@@ -6,7 +6,7 @@ Paste a passage — an article, a letter, a lease, meeting notes — and SightLi
 
 Built for **#BuildHybridAI 2026** (Web / Chrome platform) with **Firebase AI Logic**, the **Chrome Prompt API (Gemini Nano)**, and **Firebase App Check**.
 
-> **Status of this tree — read this first.** The live wiring is **UNLANDED**: `src/firebase-config.js` ships only `REPLACE_WITH_…` placeholders, so this tree runs **permanently in demo mode**, where both "AI" tiers are the local extractive mock provider and only the built-in reader works for real. **No AI inference has ever run from this tree.** Every real-model event in this repo's record (the live banner, the cloud 403, the reader fallback under live conditions) came from a separate live-config "hosted copy" that is **not in this repository**, and its verification artifacts are not here either. What the owner must supply to land the live wiring is listed in **GROUND_TRUTH.md**; the full truth record for this repo lives there.
+> **Status of this tree — read this first.** The live wiring is **BUILT and proven against a local stand-in backend**: `src/firebase-config.js` is a real config loader (build-time `VITE_FIREBASE_*` environment, or the owner-supplied `public/config.local.json` — both gitignored, never committed), the hybrid tier runs end to end through the real cascade in tests and in `npm run verify`, and `npm run bundle` produces a hash-verifiable deploy bundle. The **only** missing input is the owner's own Firebase project values — a secret-supply act, not a code gap. Until the owner supplies them, the app runs in demo mode, where both "AI" tiers are the local extractive mock and only the built-in reader works for real; **no real-model inference has run from this tree yet**, and every real-model event in the older record came from a separate live-config "hosted copy" that is not in this repository. The full truth record lives in **GROUND_TRUTH.md**.
 
 ## Why hybrid is the point, not a feature
 
@@ -48,7 +48,9 @@ Key pieces:
 
 | File | Role |
 | --- | --- |
-| `src/firebase-config.js` | **The only file to edit to go live.** All Firebase values in one place; placeholders fail loudly. |
+| `src/firebase-config.js` | **The config loader.** Resolves the Firebase values from the environment or the owner-supplied `config.local.json` (never committed); incomplete config fails loudly. |
+| `src/hybrid-core.js` | The cloud tier's logic (prompt → model → validated answer), dependency-free, bound to Firebase by `hybrid-provider.js` and to the stand-in backend in tests/verify. |
+| `src/stand-in-backend.js` | Local stand-in implementing the exact cloud-model interface, so the wiring is exercised end to end from this tree with no secrets. Verification only — the app never imports it. |
 | `src/router.js` | Pure, dependency-free routing: prompt composition, the three-tier cascade (`runCascade`), and the badge/reason verdicts. Unit-tested in Node. |
 | `src/nano-provider.js` | Tier 1: Gemini Nano called directly through the Chrome Prompt API. |
 | `src/hybrid-provider.js` | Tier 2: Firebase AI Logic cloud provider — initializes the app, App Check, and an `ONLY_IN_CLOUD` model; returns the answer + the SDK's `inferenceSource`. |
@@ -70,12 +72,14 @@ npm install
 npm run dev        # demo mode works immediately, no Firebase needed
 ```
 
-Demo mode exercises the complete flow — including both routing badges — with a local simulated provider. **Demo mode is the only mode this tree has ever run in** (see the status note at the top and GROUND_TRUTH.md). To go live with real Firebase AI Logic inference, follow **SETUP.md** (≈5 minutes in the Firebase console), paste two sets of values into `src/firebase-config.js`, and reload.
+Demo mode exercises the complete flow — including both routing badges — with a local simulated provider. To go live with real Firebase AI Logic inference, follow **SETUP.md** (≈5 minutes in the Firebase console) and supply your Firebase values via `.env.local` or `public/config.local.json` — never by editing them into source. `npm run verify` rehearses the whole live wiring against a stand-in backend first, with no secrets at all.
 
 ```bash
-npm test           # 49 unit tests: routing verdicts, the cascade (incl.
+npm test           # 60 unit tests: routing verdicts, the cascade (incl.
                    # private mode never calling the cloud), the built-in
                    # reader, and the receipt's grounding audit (node --test)
+npm run verify     # end-to-end wiring rehearsal against the stand-in backend
+npm run bundle     # production build to dist/ + hash-verifiable bundle manifest
 npm run build      # production build to dist/
 npm run preview    # serve the build; node scripts/smoke.mjs runs a headless-browser smoke test against it
 ```

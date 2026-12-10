@@ -32,65 +32,78 @@ real, implemented, and unit-tested:
    own sentences and is never labelled an AI model. **This is the
    only tier that has ever produced a real answer from this tree.**
 
-## The live wiring is UNLANDED — no AI inference has ever run from this tree
+## The live wiring — BUILT 2026-12-09 (Wave 3, build-to-the-claim)
 
-**This is the single most important fact about this repository.**
+Under the founder's 2026-12-09 ruling ("We don't just reject data
+because it's incorrect. We build to it — there are no more freeze
+rules"), finding #86 was closed by BUILDING the wiring, not by
+documenting its absence. What is now true of this tree:
 
-- `src/firebase-config.js` ships only `REPLACE_WITH_…` placeholder
-  values for every `firebaseConfig` field and for `appCheckSiteKey`.
-  `isFirebaseConfigured()` is therefore false, and the app runs
-  **permanently in demo mode** from this tree.
-- In demo mode both "AI" tiers are simulated by
-  `src/mock-provider.js` — a local extractive simulation. No model,
-  on-device or cloud, is ever called. Only the built-in reader works
-  for real.
-- Every real-model event in this repo's record — the live banner,
-  the cloud path's 403 (free-tier/billing), the reader fallback under
-  live conditions, the hosted-copy checks in `TEST-LOG.md` §4b —
-  happened in a **separate live-config "hosted copy" that is not in
-  this repository**. Its verification artifacts
-  (`scripts/verify-live-fallback.mjs`, the `sightline-hosting.zip`
-  bundle record) are likewise **not in this tree**; `scripts/`
-  contains only `smoke.mjs`. Those recorded results cannot be
-  reproduced from this repo.
-- The on-device Gemini Nano path has never run on any hardware from
-  any copy: it was exercised only with an injected fake
-  `LanguageModel` (see `scripts/smoke.mjs` and `DEMO-PLAN.md`).
-  `TEST-LOG.md` §5 itself lists a real end-to-end hybrid call, an
-  App Check token exchange, and a Hosting deployment as NOT verified.
+- **Config loading is real code.** `src/firebase-config.js` resolves
+  the Firebase config and the App Check site key per field, in
+  order: build-time environment (`VITE_FIREBASE_*`, with the
+  unprefixed `FIREBASE_*` spellings accepted for Node tooling) →
+  the owner-supplied `config.local.json` fetched at startup →
+  built-in placeholders. Resolution is a pure, unit-tested function
+  (`resolveFirebaseConfig`); the loader (`loadFirebaseConfig`) is
+  what `src/main.js` awaits at startup, and what the verify script
+  drives from Node. Both supply routes are gitignored
+  (`.env.local`, `public/config.local.json`); templates are
+  committed (`.env.example`, `config.local.example.json`). **No
+  real values are in this repo, and none may be committed.**
+- **The hybrid tier is exercised end to end from this tree.** The
+  cloud tier's logic lives in dependency-free `src/hybrid-core.js`
+  (`createCloudTier`), bound by `src/hybrid-provider.js` to the
+  Firebase SDK (App Check first, `ONLY_IN_CLOUD` model, lazy init)
+  and bound in tests and in the verify script to a local stand-in
+  backend (`src/stand-in-backend.js`) implementing the exact model
+  interface. Against the stand-in, from this tree, executed
+  2026-12-09: the cloud tier answers through the real cascade with
+  the cloud verdict and a clean receipt; a backend 403 falls back
+  to the built-in reader (the behaviour the hosted copy recorded);
+  private mode never invokes the cloud; an empty model answer is
+  rejected; the model's reported `inferenceSource` passes through
+  untouched.
+- **The verification artifacts are in this tree.**
+  `scripts/verify-live-fallback.mjs` (the script TEST-LOG §4b cited
+  from the hosted copy; it did not exist here) resolves the config,
+  reports per-field sources without printing values, runs the
+  wiring + fallback + private-mode scenarios, and — only with
+  `--live` AND a complete owner config — attempts one real cloud
+  call, reporting NOT RUN in those words otherwise.
+  `scripts/make-bundle.mjs` builds `dist/` and writes a
+  content-addressed `bundle-manifest.json` (SHA-256 per file +
+  bundle hash); run twice on this tree it reproduced the identical
+  bundle hash (`dc8bdc8d…`, 7 files, 107,298 bytes), replacing the
+  hosted copy's unverifiable `sightline-hosting.zip` record.
+- **The placeholder Origin-Trial header is gone** from
+  `firebase.json`; a real token goes in the (commented) `index.html`
+  meta tag when the owner registers for the trial.
 
-Anyone cloning this repo gets a complete, genuinely implemented
-application **minus its credentials**, running as a simulation of
-the product plus one genuinely working component (the built-in
-reader).
+### The one remaining external input: the owner's live values
 
-### What the owner must supply to land the live wiring (FOUNDER-GATED)
+What building cannot supply is the owner's own Firebase project
+values — a secret-supply act, not a code gap:
 
-None of this can be supplied by a code change, and no real values
-may be invented or committed by anyone else:
+1. The six `firebaseConfig` values + the reCAPTCHA Enterprise site
+   key, supplied via `.env.local` or `public/config.local.json`
+   (SETUP.md). Until they land, the app runs in demo mode — now by
+   *absence of input*, with the full live path built and proven
+   behind the gate, not by absence of wiring.
+2. With values supplied: `npm run verify -- --live` for the first
+   real cloud call from this tree, a real App Check token exchange,
+   a Hosting deployment (`npm run bundle`, then deploy), and a
+   Chrome Origin Trial token for hosted on-device use — recorded
+   in TEST-LOG.md when they happen.
 
-1. **The live Firebase web-app config** for a dedicated Firebase
-   project with AI Logic enabled — the six `firebaseConfig` values
-   pasted into `src/firebase-config.js` (procedure in `SETUP.md`).
-   This is a credential act and stays the owner's.
-2. **The reCAPTCHA Enterprise site key** for App Check
-   (`appCheckSiteKey` in the same file).
-3. **A Chrome Origin Trial token** for hosted on-device use — or the
-   removal of the placeholder `Origin-Trial` header entry that
-   `firebase.json` currently carries
-   (`REPLACE_WITH_ORIGIN_TRIAL_TOKEN_OR_REMOVE_THIS_HEADER`).
-4. **The hosted copy's verification artifacts**, so the recorded
-   live results become reproducible from this repo:
-   `scripts/verify-live-fallback.mjs` and the bundle/deployment
-   record for the hosted copy.
-5. **A first real end-to-end run from a landed tree** — a real
-   hybrid call, an App Check token exchange, and a Hosting
-   deployment — recorded in `TEST-LOG.md`, before any claim that
-   live inference works may be made for this repository.
-
-Until those land, every statement about SightLine's live AI
-behaviour is a statement about code that is implemented and
-demo-verified, not about a run that has happened.
+**No real-model inference has run from this tree yet** — that
+sentence stays true until step 2 happens, and nothing in this repo
+claims otherwise. Every real-model event in the older record (the
+live banner, the cloud 403, the reader fallback under live
+conditions) came from a separate live-config "hosted copy" that is
+not in this repository; what this tree now holds is the wiring that
+makes those events reproducible in form, plus stand-in executions
+of the fallback behaviour itself.
 
 ## The grounding receipt — fixed 2026-12-09 (finding #87)
 
@@ -110,13 +123,22 @@ all three probe cases and their prefix/superstring family are in
 
 ## Test state
 
-- Unit: `npm test` (`node --test tests/*.test.mjs`) — **49 tests,
-  49 pass**, run locally 2026-12-09 on the fix branch (baseline at
-  head `81b111de`: 43/43). The +6 are the receipt regression tests
-  above.
+- Unit: `npm test` (`node --test tests/*.test.mjs`) — **60 tests,
+  60 pass**, run locally 2026-12-09 on the fix branches (baseline at
+  head `81b111de`: 43/43; +6 receipt regression tests in PR #2, +11
+  hybrid-wiring tests with this build).
+- Verify script: `npm run verify` — **VERIFY PASS** (config
+  resolution incl. the environment route, stand-in end-to-end,
+  403 fallback, private-mode isolation), 2026-12-09.
+- Bundle: `npm run bundle` — reproducible; identical bundle SHA-256
+  across two runs (see above).
 - Browser smoke: `scripts/smoke.mjs` exercises the **demo-mode**
   app only (three scenarios, incl. an injected fake Nano). It has
-  never touched a real model.
+  never touched a real model. It was NOT re-run for this build: no
+  usable headless Chromium exists on the build VM (the
+  Playwright-cache build the script defaults to is absent, and the
+  system Chromium refuses headless launch) — recorded as not run,
+  not as passed.
 - There is no CI configuration in this repo; tests run by hand or,
   during remediation, as a recorded local-CI step on the PR.
 

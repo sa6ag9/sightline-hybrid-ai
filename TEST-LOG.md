@@ -165,3 +165,48 @@ separate step, not performed in this round.
 
 These three are exactly the "wiring step" in SETUP.md; nothing else in the
 app depends on unverified behavior.
+
+## 6. Wave 3 build — the live wiring, built and rehearsed from this tree (2026-12-09)
+
+Appended during the Wave 3 remediation of findings #86/#87, under the
+founder's build-to-the-claim ruling. Environment: Linux VM, Node
+v24.22.1, Firebase JS SDK 13.4.0 / Vite 8.4.0 (installed tree from the
+audit clone). This section is about THIS tree; earlier sections stand
+as the record of their rounds.
+
+- **Config loader built.** `src/firebase-config.js` now resolves the
+  Firebase config + App Check key per field from build-time
+  environment (`VITE_FIREBASE_*` / `FIREBASE_*`) or the owner-supplied
+  `config.local.json`, with placeholders only as the fallback.
+  Proven by unit tests (resolution priority, nested/flat file shapes,
+  placeholder values rejected, loader activating live mode from a
+  fetched file) and by the verify script's environment-route run
+  (all 7 fields reported `environment`, config COMPLETE — dummy
+  values, shell-only, nothing committed).
+- **Hybrid wiring rehearsed end to end.** `npm run verify`
+  (`scripts/verify-live-fallback.mjs`, new in this tree): config gate
+  opens when every field is supplied; the cloud tier
+  (`src/hybrid-core.js`) bound to the local stand-in backend
+  (`src/stand-in-backend.js`) answers through the real cascade —
+  badge "Answered in the cloud · gemini-3.5-flash-lite", receipt 6 of
+  6 facts verified; a stand-in 403 falls back to the built-in reader;
+  private mode never invokes the cloud. **VERIFY PASS.**
+  The script's live step printed, in its own words: "LIVE cloud call:
+  NOT RUN (needs --live and a complete owner-supplied config)".
+- **Unit tests: 60 tests, 60 pass** (`npm test`) — 43 at the
+  pre-remediation head, +6 receipt token-boundary regressions
+  (PR #2), +11 hybrid-wiring tests (this build).
+- **Bundle reproduced.** `npm run bundle` (`scripts/make-bundle.mjs`,
+  new): production build + `dist/bundle-manifest.json`; two runs
+  produced the identical bundle SHA-256 `dc8bdc8d8ae976a6159e461ceadbd61a4f930608a73050baab51c79f6a81a084`
+  (7 files, 107,298 bytes). This replaces the hosted copy's
+  `sightline-hosting.zip` record, which was never in this repo.
+- **Browser smoke: NOT re-run in this round.** No usable headless
+  Chromium exists on this VM (the Playwright-cache build the script
+  defaults to is absent; the system Chromium refuses headless
+  launch). Recorded as not run, not as passed.
+- **Still NOT verified (owner's live values required):** a real cloud
+  call from this tree (`npm run verify -- --live` with the config
+  supplied), a real App Check token exchange, a Hosting deployment,
+  and a real on-device Gemini Nano answer. The wiring for all four
+  is built; the values are the owner's secret-supply act (SETUP.md).
