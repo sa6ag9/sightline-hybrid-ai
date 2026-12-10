@@ -56,18 +56,78 @@ function normalize(text) {
   return String(text ?? "")
     .toLowerCase()
     .replace(/,/g, "")
+    // "a.m." and "am" are the same time marker, written two ways.
+    .replace(/\ba\.m\./g, "am")
+    .replace(/\bp\.m\./g, "pm")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+function escapeRegExpChar(ch) {
+  return ch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Build the whole-token matcher for a normalized fact: the fact's
+ * characters in order, allowing optional whitespace between them
+ * (so "9:30 pm" matches "9:30pm" and "$ 50" matches "$50"), guarded
+ * on both sides by a non-letter/non-digit boundary. This is the
+ * boundary rule the audit lives by: a fact verifies only when the
+ * passage contains that exact fact as a complete token, never when
+ * its characters merely appear inside a longer number, time, or
+ * word ("$8" inside "$418", "8:30" inside "18:30", "555-0134"
+ * inside "555-01345" must NOT verify).
+ */
+function tokenPattern(needle) {
+  const body = [...needle]
+    .map((ch) => (ch === " " ? "\\s*" : escapeRegExpChar(ch)))
+    .join("\\s*");
+  return new RegExp(`(?<![a-z0-9])${body}(?![a-z0-9])`);
+}
+
+/** Digits only — the canonical form for comparing phone-like strings. */
+function digitsOnly(text) {
+  return String(text ?? "").replace(/\D/g, "");
+}
+
+/**
+ * Phone-like items also verify by full-token equality of their digit
+ * sequence against the phone-like tokens in the passage, so the same
+ * number written with different separators ("555-0142" vs "555 0142"
+ * vs "(415) 555-0142") still matches — while a number that is only a
+ * prefix of the passage's number ("555-0134" vs "555-01345") does not,
+ * because the digit sequences are not equal.
+ */
+function appearsAsPhone(item, normalizedPassage) {
+  const itemDigits = digitsOnly(item);
+  if (itemDigits.length < 7) return false;
+  // Only separator/punctuation characters besides the digits — i.e.
+  // the item really is phone-like, not a date or an amount.
+  if (!/^[\d\s().-]+$/.test(normalize(item))) return false;
+  const phonePattern = /\(?\b\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}\b|\b\d{3}[-.\s]\d{4}\b/g;
+  let match;
+  while ((match = phonePattern.exec(normalizedPassage)) !== null) {
+    if (digitsOnly(match[0]) === itemDigits) return true;
+  }
+  // The same number written with no separators at all ("5550142").
+  const digitRuns = normalizedPassage.match(/\d+/g) ?? [];
+  return digitRuns.some((run) => run === itemDigits);
 }
 
 /** Is `item` present in the (already normalized) passage? */
 function appearsIn(item, normalizedPassage) {
   const needle = normalize(item);
   if (!needle) return true;
-  if (normalizedPassage.includes(needle)) return true;
-  // Numbers: also try without thousands separators / leading $ and spaces.
-  const squashed = needle.replace(/[$\s]/g, "");
-  return squashed.length > 0 && normalizedPassage.replace(/[$\s]/g, "").includes(squashed);
+  // Whole-token match on the normalized text.
+  if (tokenPattern(needle).test(normalizedPassage)) return true;
+  // An amount also verifies against the same number written without
+  // the currency sign ("$50" against "50 dollars") — still as a
+  // whole token, never as a substring.
+  if (needle.startsWith("$") && tokenPattern(needle.slice(1)).test(normalizedPassage)) {
+    return true;
+  }
+  // Phone-like items: full digit-sequence equality.
+  return appearsAsPhone(item, normalizedPassage);
 }
 
 /**
