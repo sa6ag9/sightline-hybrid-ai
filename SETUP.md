@@ -1,9 +1,21 @@
 # SETUP.md — Wiring SightLine to a live Firebase project (≈5 minutes)
 
 SightLine ships in **demo mode**: it runs the full flow with a simulated
-provider until real Firebase values are pasted into **one file**,
-`src/firebase-config.js`. The steps below are the only owner actions needed.
-Everything else is already built and tested (see TEST-LOG.md).
+provider until the owner's real Firebase values are supplied to the
+config loader in `src/firebase-config.js`. The values are supplied —
+never committed — by **either** route:
+
+- **Environment:** copy `.env.example` to `.env.local` (gitignored), fill
+  in the `VITE_FIREBASE_*` values, and rebuild; **or**
+- **Owner file:** copy `config.local.example.json` to
+  `public/config.local.json` (gitignored), fill it in, and reload —
+  the app fetches it at startup.
+
+The steps below are the only owner actions needed. Everything else —
+resolution, validation, provider wiring, fallback — is already built
+and tested (see TEST-LOG.md), and `npm run verify` rehearses the whole
+wiring end to end against a local stand-in backend with no secrets
+at all.
 
 > Use a **dedicated hackathon Firebase project**. The contest rules prohibit
 > putting production API keys / live project secrets in a submission repo.
@@ -32,9 +44,11 @@ Everything else is already built and tested (see TEST-LOG.md).
 2. App nickname: `SightLine Web`. Firebase Hosting can be enabled later
    (step 6) — not required to run locally.
 3. Register app. The console shows a `firebaseConfig` object.
-4. Paste its values into `src/firebase-config.js`:
-   `apiKey`, `authDomain`, `projectId`, `storageBucket`,
-   `messagingSenderId`, `appId`.
+4. Supply its values by either route in the intro (`.env.local` or
+   `public/config.local.json`): `apiKey`, `authDomain`, `projectId`,
+   `storageBucket`, `messagingSenderId`, `appId`. **Do not paste them
+   into source files and do not commit the filled-in files** — both
+   routes are gitignored for exactly that reason.
 
 ## 4. Set up App Check (required by Firebase AI Logic)
 
@@ -43,7 +57,8 @@ Production provider used by the app: **reCAPTCHA Enterprise**.
 1. In [Google Cloud Console → Security → reCAPTCHA](https://console.cloud.google.com/security/recaptcha),
    create a key for **Web**, add your domains (and `localhost`), and copy
    the **site key**.
-2. Paste it as `appCheckSiteKey` in `src/firebase-config.js`.
+2. Supply it as `appCheckSiteKey` in `public/config.local.json`, or as
+   `VITE_FIREBASE_APPCHECK_SITE_KEY` in `.env.local`.
 3. In the Firebase console: **Build → App Check** → register the web app
    with the reCAPTCHA Enterprise provider using that key.
 
@@ -57,11 +72,17 @@ accepted by the rules instead:**
    register that token.
    (With a debug token registered you can skip the reCAPTCHA key locally;
    `appCheckSiteKey` is still required by `src/app-check.js` — for a
-   debug-only setup, paste any already-created reCAPTCHA Enterprise site
-   key, or temporarily note that production wiring needs step 4 completed.)
+   debug-only setup, supply any already-created reCAPTCHA Enterprise site
+   key via either config route, or temporarily note that production
+   wiring needs step 4 completed.)
 
 ## 5. Verify live mode
 
+0. `npm run verify` — rehearses config resolution, the hybrid wiring,
+   the 403 → built-in-reader fallback, and private-mode isolation
+   against a local stand-in backend (no secrets needed). Add
+   `-- --live` with a complete config supplied to attempt one real
+   cloud call through the same script.
 1. `npm run dev`, open the app. The banner should read
    **"Live mode: Firebase AI Logic hybrid inference is configured."**
 2. For the on-device path: use desktop **Chrome 139+**, enable
@@ -79,13 +100,20 @@ npx firebase-tools login
 npx firebase-tools deploy --only hosting
 ```
 
-`firebase.json` is preconfigured to serve `dist/`.
+`firebase.json` is preconfigured to serve `dist/`. `npm run bundle`
+builds `dist/` and writes a content-addressed `bundle-manifest.json`
+(SHA-256 per file + a bundle hash) so the deployed bundle is
+verifiable by hash. If you use the owner-file config route, copy your
+filled `config.local.json` into `dist/` before deploying (it is not
+part of the committed tree).
 
 **Hosted + on-device:** end-user browsers need the **Prompt API Chrome
-Origin Trial**. Register for the trial, then either uncomment the
-`origin-trial` meta tag in `index.html` with your token, or replace the
-placeholder `Origin-Trial` header value in `firebase.json`. Without the
-trial, hosted visitors get cloud answers (and SightLine tells them why).
+Origin Trial**. Register for the trial, then uncomment the
+`origin-trial` meta tag in `index.html` and put your token in it.
+(The placeholder `Origin-Trial` header that used to sit in
+`firebase.json` was removed in the Wave 3 build — a bogus header no
+longer ships on every response.) Without the trial, hosted visitors
+get cloud answers (and SightLine tells them why).
 
 ## 7. Publish the repo and submit on Devpost
 

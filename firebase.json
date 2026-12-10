@@ -1,1 +1,10 @@
-{"hosting":{"headers":[{"headers":[{"key":"Origin-Trial","value":"REPLACE_WITH_ORIGIN_TRIAL_TOKEN_OR_REMOVE_THIS_HEADER"}],"source":"**"}],"ignore":["firebase.json","**/.*","**/node_modules/**"],"public":"dist"}}
+{
+  "hosting": {
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "public": "dist"
+  }
+}
